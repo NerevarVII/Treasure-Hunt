@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasure hunt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#10241c;--panel:#183429;--line:#2b4d3f;--ink:#f3efe2;--dim:#a9bdb2;--gold:#f2c230;--gold2:#ffe58a;--bad:#ff7b6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip;min-height:100dvh}
+main{max-width:640px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:clamp(32px,8vw,48px);line-height:1.05;margin:8px 0 6px;font-weight:800}
+h2{font-size:22px;margin:28px 0 10px}
+p{margin:0 0 12px}.dim{color:var(--dim);font-size:14px}
+button,.btn{font:600 16px Rubik,sans-serif;min-height:48px;padding:10px 18px;border-radius:12px;border:2px solid var(--gold);background:var(--gold);color:#1b1500;cursor:pointer}
+button.ghost{background:transparent;color:var(--gold)}button.x{border-color:var(--line);background:transparent;color:var(--dim);min-height:44px;padding:8px 12px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+button:disabled{opacity:.5}
+input,textarea{font:16px Rubik,sans-serif;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0c1c16;color:var(--ink)}
+label{display:block;font-size:14px;color:var(--dim);margin:10px 0 4px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============ SETUP ============ -->
+<style>
+.stop{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.stop header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.stop h3{margin:0;font-size:18px;color:var(--gold)}
+.grid3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 90px;gap:8px}
+.cap{margin-top:10px;font-size:14px;color:var(--dim)}
+.cap.ok{color:var(--gold2)}
+.share{background:#0c1c16;border:1px dashed var(--gold);border-radius:12px;padding:12px;word-break:break-all;font-size:13px;margin:10px 0}
+</style>
+<section id="setup">
+  <h1>Build your hunt</h1>
+  <p class="dim">Stand at each hiding spot and tap <b>Capture my location</b>. Then write a riddle for that spot. Players have to reach it before the next riddle unlocks.</p>
+  <div id="stops"></div>
+  <div class="row"><button class="ghost" id="addStop">+ Add a stop</button></div>
+
+  <h2>Finish</h2>
+  <label for="finale">Message when the last spot is found</label>
+  <textarea id="finale" rows="2">You found the treasure!</textarea>
+  <label class="row" style="color:var(--ink);gap:8px;margin-top:12px"><input type="checkbox" id="hot" style="width:24px;height:24px"> Show players a warmer/colder hint</label>
+
+  <div class="row" style="margin-top:18px">
+    <button id="makeLink">Create hunt link</button>
+    <button class="ghost" id="testFx">Preview the gold flash</button>
+  </div>
+  <div id="linkBox" class="hidden">
+    <div class="share" id="linkText"></div>
+    <div class="row"><button id="copyLink">Copy link</button><a class="btn" id="openLink" style="text-decoration:none;display:inline-flex;align-items:center;background:transparent;color:var(--gold)">Open hunt</a></div>
+    <p class="dim" style="margin-top:8px">Coordinates are scrambled in the link so players can't simply read them.</p>
+  </div>
+</section>
+
+<!-- ============ HUNT ============ -->
+<style>
+#hunt{text-align:center}
+.step{color:var(--gold);font-weight:600;letter-spacing:.02em}
+.riddle{font-size:clamp(22px,6vw,30px);line-height:1.3;font-weight:600;margin:26px 0;white-space:pre-wrap}
+.compass{width:min(70vw,260px);aspect-ratio:1;margin:10px auto 18px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle,var(--panel) 55%,transparent 56%),conic-gradient(var(--gold) var(--p,0%),var(--line) 0);transition:--p .6s}
+.compass b{font-size:20px}
+.stat{font-size:14px;color:var(--dim)}
+.err{color:var(--bad)}
+</style>
+<section id="hunt" class="hidden">
+  <p class="step" id="stepLbl"></p>
+  <div class="riddle" id="riddle"></div>
+  <div class="compass" id="compass"><b id="heat">Searching…</b></div>
+  <p class="stat" id="gps">Waiting for GPS…</p>
+  <button id="startBtn">Start hunting</button>
+  <p class="dim" style="margin-top:14px">Keep this page open with the screen on while you search.</p>
+</section>
+
+<!-- ============ GOLD FX ============ -->
+<style>
+#fx{position:fixed;inset:0;z-index:50;display:grid;place-items:center;text-align:center;padding:24px;
+  background:radial-gradient(circle at 50% 45%,#fff6c4 0%,var(--gold) 35%,#b8860b 75%,#5a3d00 100%);color:#2a1d00;animation:flash 1.2s ease-out}
+#fx::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(255,255,255,.75),transparent 60%);animation:pulse 1.4s ease-in-out infinite}
+#fx .in{position:relative;max-width:520px}
+#fx h2{font-size:clamp(40px,12vw,72px);line-height:1;margin:0 0 14px;font-weight:800;animation:beat 1.4s ease-in-out infinite}
+#fx p{font-size:20px;font-weight:600}
+#fx button{background:#2a1d00;color:var(--gold2);border-color:#2a1d00;margin-top:18px}
+@keyframes flash{0%{filter:brightness(3)}15%{filter:brightness(1)}25%{filter:brightness(2.4)}45%{filter:brightness(1)}}
+@keyframes pulse{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+</style>
+<div id="fx" class="hidden"><div class="in"><h2 id="fxTitle">Found it!</h2><p id="fxMsg"></p><button id="fxNext">Next riddle</button></div></div>
+
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='thunt-draft-v1';
+let draft={stops:[{riddle:'',lat:'',lng:'',r:20}],finale:'You found the treasure!',hot:false};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.stops)draft=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(draft))}catch(e){}};
+
+/* ---- distance ---- */
+function dist(a,b,c,d){const R=6371000,t=Math.PI/180,x=(c-a)*t,y=(d-b)*t;
+  const h=Math.sin(x/2)**2+Math.cos(a*t)*Math.cos(c*t)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const fmt=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km';
+
+/* ---- scramble hunt into link ---- */
+const SALT='goldpulse';
+function enc(o){const s=unescape(encodeURIComponent(JSON.stringify(o)));let r='';
+  for(let i=0;i<s.length;i++)r+=String.fromCharCode(s.charCodeAt(i)^SALT.charCodeAt(i%SALT.length));
+  return btoa(r).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function dec(t){let s=atob(t.replace(/-/g,'+').replace(/_/g,'/'));let r='';
+  for(let i=0;i<s.length;i++)r+=String.fromCharCode(s.charCodeAt(i)^SALT.charCodeAt(i%SALT.length));
+  return JSON.parse(decodeURIComponent(escape(r)))}
+
+/* ---- setup UI ---- */
+function render(){
+  $('stops').innerHTML=draft.stops.map((s,i)=>`
+  <div class="stop" data-i="${i}">
+    <header><h3>Stop ${i+1}</h3>${draft.stops.length>1?`<button class="x" data-del="${i}">Remove</button>`:''}</header>
+    <label for="rd${i}">Riddle</label>
+    <textarea id="rd${i}" rows="3" data-f="riddle" placeholder="Where the old oak keeps its secrets…">${esc(s.riddle)}</textarea>
+    <div class="row" style="margin-top:12px"><button data-cap="${i}">Capture my location</button></div>
+    <div class="cap ${s.lat!==''?'ok':''}" id="cap${i}">${s.lat!==''?`Saved: ${(+s.lat).toFixed(6)}, ${(+s.lng).toFixed(6)}${s.acc?` (±${Math.round(s.acc)} m)`:''}`:'No location yet'}</div>
+    <div class="grid3">
+      <div><label for="la${i}">Latitude</label><input id="la${i}" inputmode="decimal" data-f="lat" value="${esc(s.lat)}"></div>
+      <div><label for="ln${i}">Longitude</label><input id="ln${i}" inputmode="decimal" data-f="lng" value="${esc(s.lng)}"></div>
+      <div><label for="r${i}">Radius m</label><input id="r${i}" inputmode="numeric" data-f="r" value="${esc(s.r)}"></div>
+    </div>
+  </div>`).join('');
+  $('finale').value=draft.finale;$('hot').checked=draft.hot;
+}
+$('stops').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;
+  const i=+e.target.closest('.stop').dataset.i;draft.stops[i][f]=e.target.value;save()});
+$('stops').addEventListener('click',e=>{
+  const d=e.target.dataset.del,c=e.target.dataset.cap;
+  if(d!==undefined){draft.stops.splice(+d,1);save();render()}
+  if(c!==undefined)capture(+c,e.target);
+});
+$('addStop').onclick=()=>{draft.stops.push({riddle:'',lat:'',lng:'',r:20});save();render()};
+$('finale').oninput=e=>{draft.finale=e.target.value;save()};
+$('hot').onchange=e=>{draft.hot=e.target.checked;save()};
+
+/* Capture: listen ~15s, keep the most accurate fix, stop early at <=5 m */
+function capture(i,btn){
+  const box=$('cap'+i);
+  if(!navigator.geolocation){box.textContent='This browser has no location support.';return}
+  btn.disabled=true;let best=null;const t0=Date.now();
+  box.className='cap';box.textContent='Getting a GPS fix… stand still';
+  const done=()=>{navigator.geolocation.clearWatch(w);clearInterval(tick);btn.disabled=false;
+    if(!best){box.className='cap err';box.textContent='Could not get a location. Check location permission and try outside.';return}
+    const s=draft.stops[i];s.lat=best.latitude.toFixed(7);s.lng=best.longitude.toFixed(7);s.acc=best.accuracy;save();render()};
+  const w=navigator.geolocation.watchPosition(p=>{
+    if(!best||p.coords.accuracy<best.accuracy)best=p.coords;
+    box.textContent=`Best so far ±${Math.round(best.accuracy)} m… stand still`;
+    if(best.accuracy<=5)done();
+  },err=>{best=null;done();box.textContent='Location error: '+err.message},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  const tick=setInterval(()=>{if(Date.now()-t0>15000)done()},500);
+}
+
+$('makeLink').onclick=()=>{
+  const stops=draft.stops.map(s=>({q:s.riddle.trim(),a:+s.lat,o:+s.lng,r:Math.max(5,+s.r||20)}));
+  const bad=stops.findIndex(s=>!s.q||!isFinite(s.a)||!isFinite(s.o)||(s.a===0&&s.o===0));
+  if(bad>=0){alertBox(`Stop ${bad+1} needs a riddle and a location.`);return}
+  const url=location.href.split('#')[0].split('?')[0]+'#h='+enc({s:stops,f:draft.finale,h:draft.hot});
+  $('linkText').textContent=url;$('openLink').href=url;$('linkBox').classList.remove('hidden');
+};
+function alertBox(m){$('linkText').textContent=m;$('linkBox').classList.remove('hidden');$('openLink').removeAttribute('href')}
+$('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText($('linkText').textContent);$('copyLink').textContent='Copied!'}catch(e){$('copyLink').textContent='Select & copy above'}};
+$('testFx').onclick=()=>showFx('Found it!','This is what players see when they arrive.','Close',()=>{});
+
+/* ---- gold effect ---- */
+let fxCb=null;
+function showFx(title,msg,btn,cb){$('fxTitle').textContent=title;$('fxMsg').textContent=msg;$('fxNext').textContent=btn;
+  fxCb=cb;$('fx').classList.remove('hidden');try{navigator.vibrate&&navigator.vibrate([200,100,200,100,400])}catch(e){}}
+$('fxNext').onclick=()=>{$('fx').classList.add('hidden');fxCb&&fxCb()};
+
+/* ---- hunt mode ---- */
+let hunt=null,idx=0,watch=null,lock=null,found=false;
+function loadHunt(){
+  const m=location.hash.match(/h=([\w-]+)/);if(!m)return false;
+  try{hunt=dec(m[1])}catch(e){return false}
+  try{idx=+localStorage.getItem('thunt-prog-'+m[1].slice(0,24))||0}catch(e){}
+  hunt.key='thunt-prog-'+m[1].slice(0,24);
+  return true;
+}
+function showStop(){
+  found=false;const s=hunt.s[idx];
+  $('stepLbl').textContent=`Riddle ${idx+1} of ${hunt.s.length}`;
+  $('riddle').textContent=s.q;$('heat').textContent=watch?'Searching…':'Ready';
+  $('compass').style.setProperty('--p','0%');
+}
+let startD=null;
+function onPos(p){
+  const s=hunt.s[idx],c=p.coords,d=dist(c.latitude,c.longitude,s.a,s.o);
+  if(startD===null||d>startD)startD=d;
+  $('gps').className='stat';
+  $('gps').textContent=`GPS accuracy ±${Math.round(c.accuracy)} m`+(hunt.h?` · ${fmt(d)} away`:'');
+  const pct=Math.max(0,Math.min(100,100-(d/Math.max(startD,1))*100));
+  if(hunt.h){$('compass').style.setProperty('--p',pct+'%');
+    $('heat').textContent=d<s.r*2?'Burning hot!':d<s.r*5?'Warmer…':d<300?'Getting there':'Cold'}
+  else $('heat').textContent='Searching…';
+  if(!found&&c.accuracy<=50&&d<=s.r+Math.min(c.accuracy,15)/2)arrive();
+}
+function arrive(){
+  found=true;const last=idx===hunt.s.length-1;
+  if(last){stopWatch();showFx('Treasure found!',hunt.f||'','Done',()=>{$('riddle').textContent=hunt.f;$('stepLbl').textContent='Hunt complete';$('heat').textContent='★';$('compass').style.setProperty('--p','100%')});
+    try{localStorage.removeItem(hunt.key)}catch(e){}}
+  else showFx('Found it!',`Riddle ${idx+2} is unlocked.`,'Next riddle',()=>{idx++;startD=null;try{localStorage.setItem(hunt.key,idx)}catch(e){}showStop()});
+}
+function stopWatch(){if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;try{lock&&lock.release()}catch(e){}}
+$('startBtn').onclick=async()=>{
+  if(!navigator.geolocation){$('gps').textContent='This browser has no location support.';return}
+  $('startBtn').classList.add('hidden');$('heat').textContent='Searching…';
+  try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+  watch=navigator.geolocation.watchPosition(onPos,err=>{
+    $('gps').className='stat err';$('gps').textContent='Location error: '+err.message+'. Allow location for this site and reload.';
+    $('startBtn').classList.remove('hidden');watch=null},{enableHighAccuracy:true,maximumAge:2000,timeout:30000});
+};
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&watch!==null){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}});
+
+if(loadHunt()){
+  $('setup').classList.add('hidden');$('hunt').classList.remove('hidden');
+  if(idx>=hunt.s.length)idx=0;showStop();
+}else render();
+}
+</script>
+</body>
+</html>
